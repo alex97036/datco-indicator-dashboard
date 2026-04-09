@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DAT.co Indicator Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      :root {
+        --bg: #f3f6f9;
+        --card: #ffffff;
+        --text: #102a43;
+        --muted: #486581;
+        --accent: #0b7285;
+        --line: #1c7ed6;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        font-family: "Avenir Next", "Noto Sans TC", sans-serif;
+        color: var(--text);
+        background: radial-gradient(circle at top right, #d9eef7, var(--bg) 50%);
+      }
+
+      .container {
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+
+      .card {
+        background: var(--card);
+        border-radius: 14px;
+        padding: 20px;
+        box-shadow: 0 8px 24px rgba(16, 42, 67, 0.1);
+      }
+
+      h1 { margin-top: 0; }
+
+      .meta {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+
+      .metric {
+        background: #f0f4f8;
+        border-radius: 10px;
+        padding: 10px;
+      }
+
+      .metric .label {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .metric .value {
+        font-size: 20px;
+        font-weight: 700;
+      }
+
+      canvas { width: 100% !important; height: 420px !important; }
+
+      .footnote {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 16px;
+        line-height: 1.6;
+      }
+
+      .error {
+        color: #c92a2a;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <section class="card">
+        <h1>MicroStrategy (MSTR) Premium to NAV</h1>
+        <p>
+          Indicator definition: <b>Premium to NAV (%)</b> =
+          ((MSTR price / BTC NAV per share) - 1) * 100
+        </p>
+
+        <div class="meta">
+          <div class="metric">
+            <div class="label">Latest Date</div>
+            <div id="latest-date" class="value">-</div>
+          </div>
+          <div class="metric">
+            <div class="label">Latest Premium</div>
+            <div id="latest-premium" class="value">-</div>
+          </div>
+          <div class="metric">
+            <div class="label">30D Average</div>
+            <div id="avg-30d" class="value">-</div>
+          </div>
+          <div class="metric">
+            <div class="label">Data Points</div>
+            <div id="count" class="value">-</div>
+          </div>
+        </div>
+
+        <canvas id="chart"></canvas>
+        <div id="status" class="footnote">Loading data...</div>
+      </section>
+    </main>
+
+    <script>
+      const toPct = (x) => `${x.toFixed(2)}%`;
+
+      function avg(values) {
+        if (!values.length) return null;
+        return values.reduce((a, b) => a + b, 0) / values.length;
+      }
+
+      async function init() {
+        try {
+          const res = await fetch("./data/indicator.json");
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const payload = await res.json();
+          const rows = payload.data;
+
+          if (!rows || rows.length === 0) {
+            throw new Error("No data rows found.");
+          }
+
+          const dates = rows.map((r) => r.date);
+          const premium = rows.map((r) => r.premium_to_nav_pct);
+
+          const latest = rows[rows.length - 1];
+          const last30 = premium.slice(-30);
+
+          document.getElementById("latest-date").textContent = latest.date;
+          document.getElementById("latest-premium").textContent = toPct(latest.premium_to_nav_pct);
+          document.getElementById("avg-30d").textContent = toPct(avg(last30));
+          document.getElementById("count").textContent = rows.length;
+
+          const ctx = document.getElementById("chart");
+          new Chart(ctx, {
+            type: "line",
+            data: {
+              labels: dates,
+              datasets: [
+                {
+                  label: "Premium to NAV (%)",
+                  data: premium,
+                  borderColor: "#1c7ed6",
+                  pointRadius: 0,
+                  borderWidth: 2,
+                  tension: 0.15,
+                },
+              ],
+            },
+            options: {
+              maintainAspectRatio: false,
+              responsive: true,
+              plugins: {
+                legend: { display: true },
+              },
+              scales: {
+                x: { ticks: { maxTicksLimit: 12 } },
+                y: {
+                  title: { display: true, text: "Premium (%)" },
+                },
+              },
+            },
+          });
+
+          document.getElementById("status").innerHTML = `
+            Source: Yahoo Finance chart API (MSTR, BTC-USD).<br/>
+            Generated at: ${payload.meta.generated_at_utc}<br/>
+            Assumptions: BTC holdings=${payload.meta.assumptions.btc_holdings.toLocaleString()},
+            shares outstanding=${payload.meta.assumptions.shares_outstanding.toLocaleString()}.
+          `;
+        } catch (err) {
+          document.getElementById("status").innerHTML = `<span class="error">Failed to load data: ${err.message}</span>`;
+        }
+      }
+
+      init();
+    </script>
+  </body>
+</html>

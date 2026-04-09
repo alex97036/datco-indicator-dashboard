@@ -43,7 +43,7 @@
 
 ## 5. Deployed Website URL
 
-- **URL**：`請填入你的 Vercel 網址（例如：https://xxx.vercel.app）`
+- **URL**：https://datco-indicator-dashboard-gules.vercel.app
 
 ## 6. Discussion / Insights
 
